@@ -3,7 +3,7 @@
 Software Engineering PBL project - II Year B.Tech, CSE & CSE(AI), VVIT University (2026-27).
 Supervisor: Dr. Mahammad Firose Shaik.
 
-**Team:** Motati Harsha Vardhan Reddy (2025DAMBT11145), Mudavath Lavanya Bai (2025DAMBT11146),
+**Team:** Motati Harsha Vardhan Reddy (2025DAMBT11145)(Team Leader), Mudavath Lavanya Bai (2025DAMBT11146),
 Mude Sathya Naik (2025DAMBT11147), Mudraboyina Raga Ranjitha (2025DAMBT11148), Mula Praveen Kumar (2025DAMBT11149)
 
 An ESP32 reads heart rate, SpO2 (MAX30102) and body temperature (DS18B20), shows them on an OLED, and
