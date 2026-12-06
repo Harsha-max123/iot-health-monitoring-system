@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IoT Health Monitoring System</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  body{font-family:Arial,sans-serif;margin:0;background:#f4f7fb;color:#1c2b3a}
+  header{background:#0b2a5b;color:#fff;padding:14px 20px;display:flex;justify-content:space-between}
+  main{max-width:900px;margin:auto;padding:16px}
+  .card{background:#fff;border-radius:10px;padding:14px;margin:10px 0;box-shadow:0 1px 4px #0002}
+  .row{display:flex;gap:10px;flex-wrap:wrap}.row .card{flex:1;min-width:150px;text-align:center}
+  .val{font-size:32px;font-weight:bold}.ok{color:#1a9c4b}.bad{color:#d62828}
+  input,select,button{padding:9px;margin:4px 0;width:100%;box-sizing:border-box}
+  button{background:#0b2a5b;color:#fff;border:0;border-radius:6px;cursor:pointer}
+  table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #ddd;font-size:14px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<header><b>IoT Health Monitoring System</b><span id="who"></span></header>
+<main>
+  <div id="login" class="card">
+    <h3>Login</h3>
+    <select id="role"><option value="patient">Patient</option><option value="doctor">Doctor</option><option value="admin">Administrator</option></select>
+    <input id="email" placeholder="Email"><input id="password" type="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+    <p id="msg" class="bad"></p>
+    <details><summary>New patient? Register</summary>
+      <input id="rname" placeholder="Name"><input id="rage" placeholder="Age" type="number">
+      <input id="remail" placeholder="Email"><input id="rpass" type="password" placeholder="Password">
+      <input id="rphone" placeholder="Phone"><input id="rem" placeholder="Emergency contact">
+      <button onclick="register()">Register</button>
+    </details>
+  </div>
+
+  <div id="dash" class="hidden">
+    <div class="row">
+      <div class="card">Heart Rate<div class="val" id="hr">--</div>bpm</div>
+      <div class="card">SpO2<div class="val" id="spo2">--</div>%</div>
+      <div class="card">Temperature<div class="val" id="temp">--</div>&deg;C</div>
+    </div>
+    <div class="card">Device: <b id="dev">--</b> | Last sync: <span id="sync">--</span>
+      <input id="dcode" placeholder="Device code (e.g. ESP32-001)"><button onclick="linkDevice()">Link device</button></div>
+    <div class="card"><canvas id="chart" height="120"></canvas></div>
+    <div class="card"><h4>Recent alerts</h4><table id="alerts"></table></div>
+    <button onclick="logout()">Logout</button>
+  </div>
+</main>
+<script>
+let user=null, chart=null, timer=null;
+const $=id=>document.getElementById(id);
+async function api(url,method="GET",body){
+  const r=await fetch(url,{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  return {ok:r.ok,data:await r.json()};
+}
+async function register(){
+  const r=await api("/api/register","POST",{name:$("rname").value,age:$("rage").value,email:$("remail").value,
+    password:$("rpass").value,phone:$("rphone").value,emergency_contact:$("rem").value});
+  $("msg").textContent=r.data.message||r.data.error;
+}
+async function login(){
+  const r=await api("/api/login","POST",{role:$("role").value,email:$("email").value,password:$("password").value});
+  if(!r.ok){$("msg").textContent=r.data.error;return;}
+  user=r.data;$("who").textContent=user.name+" ("+user.role+")";
+  $("login").classList.add("hidden");$("dash").classList.remove("hidden");
+  refresh();timer=setInterval(refresh,5000);
+}
+async function logout(){await api("/api/logout","POST");clearInterval(timer);location.reload();}
+async function linkDevice(){const r=await api("/api/devices/link","POST",{device_code:$("dcode").value});alert(r.data.message||r.data.error);}
+function colour(el,bad){el.className="val "+(bad?"bad":"ok");}
+async function refresh(){
+  if(user.role!=="patient")return; // doctor/admin views pick a patient_id (see API.md)
+  const l=(await api("/api/latest")).data;
+  if(l.heart_rate!==undefined){
+    $("hr").textContent=l.heart_rate;colour($("hr"),l.heart_rate<50||l.heart_rate>120);
+    $("spo2").textContent=l.spo2;colour($("spo2"),l.spo2<92);
+    $("temp").textContent=l.temperature;colour($("temp"),l.temperature>38||l.temperature<35);
+    $("dev").textContent=l.status;$("sync").textContent=l.last_sync;
+  }
+  const h=(await api("/api/history?limit=30")).data.reverse();
+  const labels=h.map(x=>x.reading_time.slice(11,19));
+  const ds=[["Heart rate","heart_rate","#d62828"],["SpO2","spo2","#1d6fd6"],["Temp","temperature","#e0a100"]]
+    .map(([label,k,c])=>({label,data:h.map(x=>x[k]),borderColor:c,tension:.3}));
+  if(chart)chart.destroy();
+  chart=new Chart($("chart"),{type:"line",data:{labels,datasets:ds}});
+  const a=(await api("/api/alerts")).data;
+  $("alerts").innerHTML="<tr><th>Time</th><th>Severity</th><th>Message</th></tr>"+
+    a.map(x=>`<tr><td>${x.alert_time}</td><td>${x.severity}</td><td>${x.message}</td></tr>`).join("");
+}
+</script>
+</body>
+</html>
